@@ -54,8 +54,7 @@ abstract class BaseKeyboard(
     protected val theme: Theme,
     private val keyLayout: List<List<KeyDef>>,
     private val splitRows: Map<Int, Int> = emptyMap(),
-    private val splitGapDp: Int = 0,
-    private val horizontalInsetRows: Set<Int> = emptySet()
+    private val splitGapDp: Int = 0
 ) : ConstraintLayout(context) {
 
     var keyActionListener: KeyActionListener? = null
@@ -98,14 +97,7 @@ abstract class BaseKeyboard(
                 else below(keyRows[index - 1])
                 if (index == keyRows.size - 1) bottomOfParent()
                 else above(keyRows[index + 1])
-                if (index in horizontalInsetRows) {
-                    leftOfParent()
-                    rightOfParent()
-                    leftMargin = dp(splitGapDp / 2)
-                    rightMargin = dp(splitGapDp / 2)
-                } else {
-                    centerHorizontally()
-                }
+                centerHorizontally()
             })
         }
         spaceSwipeMoveCursor.registerOnChangeListener(spaceSwipeChangeListener)

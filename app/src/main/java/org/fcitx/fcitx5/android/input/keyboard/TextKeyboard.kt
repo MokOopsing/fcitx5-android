@@ -39,8 +39,7 @@ class TextKeyboard(
     theme,
     if (isLandscape(context)) LandscapeLayout else Layout,
     splitRows = if (isLandscape(context)) mapOf(0 to 5, 1 to 5, 2 to 5) else emptyMap(),
-    splitGapDp = if (isLandscape(context)) LANDSCAPE_SPLIT_GAP_DP else 0,
-    horizontalInsetRows = emptySet()
+    splitGapDp = if (isLandscape(context)) LANDSCAPE_SPLIT_GAP_DP else 0
 ) {
 
     enum class CapsState { None, Once, Lock }

@@ -78,6 +78,8 @@ import splitties.views.dsl.constraintlayout.constraintLayout
 import splitties.views.dsl.constraintlayout.endOfParent
 import splitties.views.dsl.constraintlayout.endToStartOf
 import splitties.views.dsl.constraintlayout.lParams
+import splitties.views.dsl.constraintlayout.leftOfParent
+import splitties.views.dsl.constraintlayout.rightOfParent
 import splitties.views.dsl.constraintlayout.startOfParent
 import splitties.views.dsl.constraintlayout.startToEndOf
 import splitties.views.dsl.constraintlayout.topOfParent
@@ -266,11 +268,11 @@ class InputView(
     private val globalBottomBar by lazy {
         constraintLayout {
             add(languageButton, lParams(dp(48), dp(48)) {
-                startOfParent()
+                leftOfParent()
                 centerVertically()
             })
             add(clipboardButton, lParams(dp(48), dp(48)) {
-                endOfParent()
+                rightOfParent()
                 centerVertically()
             })
         }
@@ -450,26 +452,52 @@ class InputView(
             height = keyboardBottomPaddingPx
         }
         val sidePadding = keyboardSidePaddingPx
-        if (sidePadding == 0) {
-            // hide side padding space views when unnecessary
-            leftPaddingSpace.visibility = GONE
-            rightPaddingSpace.visibility = GONE
-        } else {
-            leftPaddingSpace.visibility = VISIBLE
-            rightPaddingSpace.visibility = VISIBLE
-            leftPaddingSpace.updateLayoutParams {
-                width = sidePadding
-            }
-            rightPaddingSpace.updateLayoutParams {
-                width = sidePadding
-            }
-        }
+        updateSidePaddingSpaces(sidePadding)
         preedit.ui.root.setPadding(sidePadding, 0, sidePadding, 0)
         updateBottomBarPadding(sidePadding)
         updateLandscapePanelLayout()
     }
 
+    private fun sideColumnWidths(sidePadding: Int): Pair<Int, Int> {
+        if (resources.configuration.orientation != Configuration.ORIENTATION_LANDSCAPE) {
+            return sidePadding to sidePadding
+        }
+        val fallbackInset = dp(12)
+        val extraInset = dp(4)
+        val minimumWidth = dp(48)
+        val leftSafeInset = max(fallbackInset, bottomLeftCornerRadius + extraInset)
+        val rightSafeInset = max(fallbackInset, bottomRightCornerRadius + extraInset)
+        return max(minimumWidth, max(sidePadding, leftSafeInset)) to
+                max(minimumWidth, max(sidePadding, rightSafeInset))
+    }
+
+    private fun updateSidePaddingSpaces(sidePadding: Int) {
+        val (leftWidth, rightWidth) = sideColumnWidths(sidePadding)
+        val startWidth = if (layoutDirection == LAYOUT_DIRECTION_LTR) leftWidth else rightWidth
+        val endWidth = if (layoutDirection == LAYOUT_DIRECTION_LTR) rightWidth else leftWidth
+        leftPaddingSpace.visibility = if (startWidth == 0) GONE else VISIBLE
+        rightPaddingSpace.visibility = if (endWidth == 0) GONE else VISIBLE
+        leftPaddingSpace.updateLayoutParams {
+            width = startWidth
+        }
+        rightPaddingSpace.updateLayoutParams {
+            width = endWidth
+        }
+    }
+
     private fun updateLandscapePanelLayout() {
+        val inlineBottomBar = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val sidePadding = keyboardSidePaddingPx
+        val (leftColumnWidth, rightColumnWidth) = sideColumnWidths(sidePadding)
+        val physicalLeftColumnWidth =
+            if (layoutDirection == LAYOUT_DIRECTION_LTR) leftColumnWidth else rightColumnWidth
+        val physicalRightColumnWidth =
+            if (layoutDirection == LAYOUT_DIRECTION_LTR) rightColumnWidth else leftColumnWidth
+
+        windowManager.view.updateLayoutParams<LayoutParams> {
+            bottomToTop = if (inlineBottomBar) bottomPaddingSpace.id else globalBottomBar.id
+        }
+
         val split = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE &&
                 (windowManager.isShowing(ClipboardWindow::class.java) ||
                         windowManager.isShowing(PickerWindow::class.java) ||
@@ -485,9 +513,9 @@ class InputView(
             val gap = dp(LANDSCAPE_SPLIT_GAP_DP) / 2
             val panelOnPhysicalLeft = splitPanelOnEnd == (layoutDirection == LAYOUT_DIRECTION_RTL)
             val guidelinePosition = (if (panelOnPhysicalLeft) {
-                panelWidth + keyboardSidePaddingPx + gap
+                panelWidth + physicalLeftColumnWidth + gap
             } else {
-                viewWidth - panelWidth - keyboardSidePaddingPx - gap
+                viewWidth - panelWidth - physicalRightColumnWidth - gap
             }).coerceIn(0, viewWidth)
             splitGuideline.updateLayoutParams<ConstraintLayout.LayoutParams> {
                 guidePercent = -1f
@@ -506,12 +534,12 @@ class InputView(
         } else {
             windowManager.view.updateLayoutParams<LayoutParams> {
                 clearHorizontalConstraints()
-                if (keyboardSidePaddingPx == 0) {
-                    startOfParent()
-                    endOfParent()
-                } else {
+                if (inlineBottomBar || sidePadding > 0) {
                     startToEndOf(leftPaddingSpace)
                     endToStartOf(rightPaddingSpace)
+                } else {
+                    startOfParent()
+                    endOfParent()
                 }
             }
             sideSwitchButton.visibility = GONE
@@ -522,32 +550,36 @@ class InputView(
             }
             kawaiiBar.view.updateLayoutParams<LayoutParams> {
                 clearHorizontalConstraints()
-                startOfParent()
-                endOfParent()
+                if (inlineBottomBar) {
+                    startToEndOf(leftPaddingSpace)
+                    endToStartOf(rightPaddingSpace)
+                } else {
+                    startOfParent()
+                    endOfParent()
+                }
             }
         }
 
-        val sidePadding = keyboardSidePaddingPx
         val panelOnPhysicalLeft = splitPanelOnEnd == (layoutDirection == LAYOUT_DIRECTION_RTL)
+        val barPadding = if (inlineBottomBar) 0 else sidePadding
         kawaiiBar.view.setPadding(
-            if (!split || panelOnPhysicalLeft) sidePadding else 0,
+            if (!split || panelOnPhysicalLeft) barPadding else 0,
             0,
-            if (!split || !panelOnPhysicalLeft) sidePadding else 0,
+            if (!split || !panelOnPhysicalLeft) barPadding else 0,
             0
         )
     }
 
     private fun updatePanelPaneConstraints(view: View, onEnd: Boolean) {
         val gap = dp(LANDSCAPE_SPLIT_GAP_DP) / 2
-        val sidePadding = keyboardSidePaddingPx > 0
         view.updateLayoutParams<LayoutParams> {
             clearHorizontalConstraints()
             if (onEnd) {
                 startToEndOf(splitGuideline)
-                if (sidePadding) endToStartOf(rightPaddingSpace) else endOfParent()
+                endToStartOf(rightPaddingSpace)
                 marginStart = gap
             } else {
-                if (sidePadding) startToEndOf(leftPaddingSpace) else startOfParent()
+                startToEndOf(leftPaddingSpace)
                 endToStartOf(splitGuideline)
                 marginEnd = gap
             }
@@ -560,10 +592,10 @@ class InputView(
             clearHorizontalConstraints()
             if (onEnd) {
                 startToEndOf(splitGuideline)
-                endOfParent()
+                endToStartOf(rightPaddingSpace)
                 marginStart = gap
             } else {
-                startOfParent()
+                startToEndOf(leftPaddingSpace)
                 endToStartOf(splitGuideline)
                 marginEnd = gap
             }
@@ -584,12 +616,20 @@ class InputView(
         val extraInset = dp(4)
         val leftInset = max(fallbackInset, bottomLeftCornerRadius + extraInset)
         val rightInset = max(fallbackInset, bottomRightCornerRadius + extraInset)
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        val (leftColumnWidth, rightColumnWidth) = sideColumnWidths(sidePadding)
         globalBottomBar.setPadding(
-            max(sidePadding, leftInset),
+            if (landscape) 0 else max(sidePadding, leftInset),
             0,
-            max(sidePadding, rightInset),
+            if (landscape) 0 else max(sidePadding, rightInset),
             0
         )
+        languageButton.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            leftMargin = if (landscape) (leftColumnWidth - dp(48)) / 2 else 0
+        }
+        clipboardButton.updateLayoutParams<ConstraintLayout.LayoutParams> {
+            rightMargin = if (landscape) (rightColumnWidth - dp(48)) / 2 else 0
+        }
     }
 
     override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
@@ -599,7 +639,9 @@ class InputView(
             bottomRightCornerRadius =
                 insets.getRoundedCorner(RoundedCorner.POSITION_BOTTOM_RIGHT)?.radius ?: 0
         }
+        updateSidePaddingSpaces(keyboardSidePaddingPx)
         updateBottomBarPadding(keyboardSidePaddingPx)
+        updateLandscapePanelLayout()
         bottomPaddingSpace.updateLayoutParams<LayoutParams> {
             bottomMargin = getNavBarBottomInset(insets)
         }
